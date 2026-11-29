@@ -1,5 +1,6 @@
 [
-  { "name": "1-start.jpg", "query": "?shot=start&seed=1" },
-  { "name": "2-play.jpg", "query": "?shot=play&seed=1" },
-  { "name": "3-end.jpg", "query": "?shot=end&seed=1" }
+  { "name": "1-bridge-crossing.jpg", "query": "?shot=3" },
+  { "name": "2-sandbox-motion.jpg", "query": "?shot=1" },
+  { "name": "3-tower-collapse.jpg", "query": "?shot=2" },
+  { "name": "4-bridge-result.jpg", "query": "?shot=4" }
 ]

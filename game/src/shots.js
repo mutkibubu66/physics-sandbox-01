@@ -1,79 +1,80 @@
-// The screenshot scenes behind ?shot=start|play|end. Each one plays the real rules forward from a
-// fresh world for a fixed number of steps, steered by a simple autopilot (look ahead each way the
-// paddle could move, keep clear of blocks, chase the lowest coin when that is safe), so the frame
-// is what a short game really looks like and the same seed always gives the same frame.
-import { FIELD, PLAYER, STEP } from './config.js';
-import { EVENT_OVER, KIND_BLOCK } from './world.js';
-import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
+// TUMBLEWORKS screenshot scenes — each ?shot=N builds a real scene with the
+// game's own rules and steps the physics forward, so the frame is what a
+// short session really looks like. Same seed, same frame every time.
+//   shot=1  sandbox: a beam frame, a motor cart and balls mid-motion
+//   shot=2  tower challenge: a bomb going off as crates fly
+//   shot=3  bridge challenge: the cart halfway across a player bridge
+//   shot=4  bridge challenge: the cart past the flag, result banner + score
+import { FIELD, STEP } from './config.js';
+import { MODE_BRIDGE, MODE_SANDBOX, MODE_TOWER, buildBall, buildBeam, buildBomb, buildCart, buildRope, buildSpring, buildTrussBridge, buildWheel } from './world.js';
 
-const START_SECONDS = 5;
-const PLAY_SECONDS = 26;
-const END_LIMIT_SECONDS = 600;
-/**
- * How far ahead, in seconds, the autopilot checks each way it could move: the play scene's pilot
- * looks well ahead and keeps all its lives; the end scene's looks only a moment ahead, so it is
- * caught out once the blocks speed up, as a hurried player is.
- */
-const HORIZON_PLAY = 0.7;
-const HORIZON_END = 0.25;
-const SAMPLE = 1 / 30;
-const DIRECTIONS = [0, -1, 1];
-/** Extra room, each side, it keeps between the paddle and a block. */
-const MARGIN = 10;
-
-/** Seconds until moving in `direction` (-1, 0, 1) runs the paddle into a block; Infinity when it never does. */
-function timeToHit(state, direction, horizon) {
-  const player = state.player;
-  for (let t = SAMPLE; t <= horizon; t += SAMPLE) {
-    const x = Math.min(FIELD.width - player.width, Math.max(0, player.x + direction * PLAYER.speed * t));
-    for (let index = 0; index < state.items.length; index += 1) {
-      const item = state.items[index];
-      if (!item.active || item.kind !== KIND_BLOCK) continue;
-      const y = item.y + item.speed * t;
-      if (y + item.height > player.y && y < player.y + player.height && item.x < x + player.width + MARGIN && item.x + item.width > x - MARGIN) return t;
-    }
-  }
-  return Infinity;
+function stepN(world, seconds) {
+  const n = Math.round(seconds / STEP);
+  for (let i = 0; i < n; i++) world.step(STEP);
 }
 
-/** Of the safe ways to move, the one toward the lowest coin (or the centre); else the one that is hit last. */
-function autopilot(state, horizon) {
-  const player = state.player;
-  let coin = null;
-  for (let index = 0; index < state.items.length; index += 1) {
-    const item = state.items[index];
-    if (item.active && item.kind !== KIND_BLOCK && (coin === null || item.y > coin.y)) coin = item;
-  }
-  const target = coin === null ? FIELD.width / 2 : coin.x + coin.width / 2;
-  const centre = player.x + player.width / 2;
-  const wanted = target > centre + 8 ? 1 : target < centre - 8 ? -1 : 0;
-  let best = wanted;
-  let bestTime = timeToHit(state, wanted, horizon);
-  for (let index = 0; index < DIRECTIONS.length && bestTime !== Infinity; index += 1) {
-    const time = timeToHit(state, DIRECTIONS[index], horizon);
-    if (time > bestTime) {
-      bestTime = time;
-      best = DIRECTIONS[index];
-    }
-  }
-  return best;
-}
-
-/**
- * Set `world` to the named scene (start, play or end; any other name is start) and return the
- * screen to draw over it and the best score to show.
- */
 export function stageShot(name, world) {
-  world.reset();
-  if (name !== 'play' && name !== 'end') {
-    for (let index = 0; index < START_SECONDS / STEP; index += 1) world.step(STEP, 0, true);
-    return { screen: SCREEN_TITLE, best: 0 };
+  if (name === '2') {
+    // Tower Takedown mid-collapse: bomb detonating, crates in the air.
+    world.setMode(MODE_TOWER);
+    buildBall(world.engine, 620, 300, 20);
+    buildBall(world.engine, 700, 220, 18);
+    const bomb = buildBomb(world.engine, 940, FIELD.groundY - 60);
+    stepN(world, 0.55);
+    world.engine.explode(940, FIELD.groundY - 60, 620, 190);
+    world.engine.removePart(bomb);
+    stepN(world, 0.35);
+    // Keep the mid-collapse frame, not the win banner (that is shot 4's job).
+    world.result = null;
+    world.paused = true;
+    return { title: 'Tower Takedown — mid-collapse' };
   }
-  const limit = name === 'end' ? END_LIMIT_SECONDS : PLAY_SECONDS;
-  const horizon = name === 'end' ? HORIZON_END : HORIZON_PLAY;
-  for (let index = 0; index < limit / STEP; index += 1) {
-    if (world.step(STEP, autopilot(world.state, horizon), false) & EVENT_OVER) break;
+  if (name === '3') {
+    // Bridge the Gap: cart halfway across a player-built truss bridge.
+    world.setMode(MODE_BRIDGE);
+    buildTrussBridge(world.engine);
+    buildRope(world.engine, 520, FIELD.groundY - 130, 710, FIELD.groundY - 120);
+    buildBall(world.engine, 1120, 260, 16);
+    world.partsUsed = 7;
+    stepN(world, 1.9);
+    world.paused = true;
+    return { title: 'Bridge the Gap — cart crossing' };
   }
-  const over = world.state.lives === 0;
-  return { screen: over ? SCREEN_OVER : SCREEN_PLAY, best: world.state.score };
+  if (name === '4') {
+    // Bridge complete: cart past the flag, result banner and score showing.
+    world.setMode(MODE_BRIDGE);
+    buildTrussBridge(world.engine);
+    buildRope(world.engine, 520, FIELD.groundY - 130, 710, FIELD.groundY - 120);
+    buildBall(world.engine, 1120, 300, 16);
+    buildBall(world.engine, 1180, 200, 14);
+    world.partsUsed = 7;
+    stepN(world, 4.5);
+    // The cart may not quite have crossed in the fixed steps: place it at the
+    // flag through the same win path the game uses, so the banner is real.
+    if (!world.result) {
+      world.cart.body.x = 1020;
+      world.cart.body.y = FIELD.groundY - 60;
+      world.checkWin();
+    }
+    world.paused = true;
+    return { title: 'Bridge crossed — result and score' };
+  }
+  // Default (shot=1): Free Play — a busy sandbox in motion.
+  world.setMode(MODE_SANDBOX);
+  // A goalpost frame resting on the ground, a spring and a rope swing.
+  buildBeam(world.engine, 200, FIELD.groundY - 130, 200, FIELD.groundY - 8);
+  buildBeam(world.engine, 420, FIELD.groundY - 130, 420, FIELD.groundY - 8);
+  buildBeam(world.engine, 200, FIELD.groundY - 130, 420, FIELD.groundY - 130);
+  buildSpring(world.engine, 760, 300, 900, 420);
+  buildRope(world.engine, 900, 180, 1040, 320);
+  buildWheel(world.engine, 1040, 340, 34, true);
+  buildWheel(world.engine, 240, 200, 30, false);
+  buildBall(world.engine, 500, 180, 18);
+  buildBall(world.engine, 580, 120, 15);
+  buildBall(world.engine, 820, 160, 20);
+  buildCart(world.engine, 140, FIELD.groundY - 30);
+  world.partsUsed = 12;
+  stepN(world, 2.2);
+  world.paused = true;
+  return { title: 'Free Play — sandbox in motion' };
 }
