@@ -1,18 +1,18 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// TUMBLEWORKS — a physics sandbox game built on this make.fun kit (Node 22, stdlib only).
+// The player stacks, drops and topples verlet-simulated blocks with ten build tools — beams,
+// ropes, springs, ramps and more — then stress-tests their creations in bridge and tower
+// challenge modes, with generated sound effects and a score for every structure that survives.
+// This entrypoint hands the game in: it copies game/ (plain static files a desktop browser loads
+// offline, index.html at its root plus its ES modules, no libraries, no network requests) and
+// screenshots/ from beside this file into the output directory, then writes /output/dossier.json,
+// the summary the judge reads, using the vendored make.fun library. The four screenshots live in
+// screenshots/ (the first by name is the cover).
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,6 +49,14 @@ try {
   // grader keeps a run's output from you, so a local run (above) is where you read this before you submit.
   console.error(refusalReport(out, 'game', caps, err));
   process.exitCode = 1;
+}
+
+// TUMBLEWORKS handoff summary: on a successful build, read back the dossier we just wrote and
+// print one line naming the game and the dossier's byte size, so the run log shows the entry went out.
+if (process.exitCode !== 1) {
+  const dossierPath = join(out, 'dossier.json');
+  const dossierBytes = statSync(dossierPath).size;
+  console.log(`TUMBLEWORKS dossier ready: ${dossierBytes.toLocaleString('en-US')} bytes -> ${dossierPath}`);
 }
 
 // ---- dossier refusals: this block is the same in every make.fun game and app kit's main.ts ----
